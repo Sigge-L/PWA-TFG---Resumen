@@ -12,6 +12,18 @@ The original application provides two versions for different business profiles:
 - **Services profile** (no inventory management): 
   https://aleexjohanssonn.github.io/PWA_TFG/servicios/
 
+## Task-based version — user-test version
+
+The current task-based research prototype (v2.20) is available at:
+
+https://aleexjohanssonn.github.io/PWA_TFG/task-based/
+
+Open this link on the participant's phone, tablet or computer. It provides material purchases, separate production, repeat purchase/production, a multi-product sales basket, direct corrections, inventory and cash/history, with Spanish/English and contextual hourly help. The original application and first batch version remain available separately.
+
+Records are saved only in the browser used on that device. They are not sent to GitHub, synchronised with the researcher's computer or shared between participants. Use fictional test values and a fresh browser profile/device for an empty starting state; reloading or opening another tab does not reset existing records. For offline use, load the app online first.
+
+Source and verification notes: `task-based/README.md`. Local preview remains http://127.0.0.1:8081/task-based/ after starting the server below. User evaluation is pending.
+
 ## Batch-production version
 
 A first research version supporting production followed by later sales is available at:

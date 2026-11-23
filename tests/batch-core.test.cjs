@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const C = require('../batch-production/core.js');
+const C = require(process.env.PWA_CORE_MODULE || '../batch-production/core.js');
 function command(state, type, data) { return C.apply(state, type, data); }
 function base() {
  let s = C.empty();
@@ -17,7 +17,7 @@ test('worked example: material transformation and partial paid sale', () => {
  const r=command(s,'sell',{productId:b.productId,qty:8,payment:400,minutes:12}); s=r.state;
  assert.equal(C.stock(s,b.productId),22); assert.equal(s.batches[0].remainingCostCents,22000);
  assert.equal(s.batches[0].remainingTimeSeconds,7920);
- assert.deepEqual(C.saleTotals(r.result), {costCents:8000,productionSeconds:2880,seconds:3600,netCents:32000,hourlyCents:32000});
+ assert.deepEqual(C.saleTotals(r.result), {costCents:8000,productionSeconds:2880,seconds:3600,netCents:32000,hourlyCents:32000,...(C.hourlySummary?{timeComplete:true}:{})});
  assert.deepEqual(C.totals(s),{incomingCents:40000,outgoingCents:30000,cashCents:10000});
 });
 test('failed overconsumption is aggregated and never mutates the input',()=>{
@@ -85,7 +85,8 @@ test('unit mismatch and malformed numbers are rejected',()=>{
  const b=base();
  assert.throws(()=>command(b.state,'purchase',{name:'cera',qty:500,unit:'gramos',payment:5}),/unidad/);
  for(const qty of [-1,0,Infinity,NaN,1.5,''])assert.throws(()=>command(b.state,'produce',{productId:b.productId,qty,minutes:1,materials:[],noMaterials:true}));
- assert.throws(()=>command(b.state,'produce',{productId:b.productId,qty:1,minutes:'',materials:[],noMaterials:true}),/tiempo/);
+ if(C.cartQuote) { const r=command(b.state,'produce',{productId:b.productId,qty:1,minutes:'',materials:[],noMaterials:true}); assert.equal(r.result.timeSeconds,0); assert.equal(r.result.timeKnown,true); }
+ else assert.throws(()=>command(b.state,'produce',{productId:b.productId,qty:1,minutes:'',materials:[],noMaterials:true}),/tiempo/);
 });
 test('empty materials require an explicit selection; zero time produces no hourly value',()=>{
  const b=base();assert.throws(()=>command(b.state,'produce',{productId:b.productId,qty:1,minutes:0,materials:[]}),/materiales/);
