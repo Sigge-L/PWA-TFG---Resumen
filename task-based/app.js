@@ -3,6 +3,7 @@
   'use strict';
   const Core = window.BatchCore;
   const I18n = window.TaskI18n;
+  const Resumen = window.ResumenModule;
   const languageStorage={getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)};
   I18n.init(languageStorage);
   // Modal dialogs make the header inert, so each has its own language controls.
@@ -23,6 +24,7 @@
   const duration = seconds => { const h=Math.floor(seconds/3600), m=Math.floor(seconds%3600/60), rest=seconds%60; return [h?h+' h':'',m?m+' min':'',rest?rest+' s':''].filter(Boolean).join(' ') || '0 min'; };
   const date = iso => new Date(iso).toLocaleString(I18n.language, {year:'numeric', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'});
   let state = Core.empty(), snapshot = null, blocked = false, activeView = 'home', busy = false, productReturn = null, pendingCancel = null, editing = null, pendingEdit = null, toastTimer;
+  let resumenPeriod = 7, resumenMetric = 'hourly', resumenCacheKey = null;
   const cleanForms = new Map();
   let discardAction=null, purchaseChoice='', productionChoice='', productionSource=null, discardMessageKey='Puedes seguir editando o descartar estos cambios para continuar.';
   function records(kind) { return kind === 'batch' ? state.batches : kind === 'purchase' ? state.purchases : state.sales; }
@@ -45,15 +47,28 @@
     $('toast').textContent = message; $('toast').hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 5500);
   }
+  function syncStickyOffset() {
+    const h = document.querySelector('header')?.offsetHeight || 64;
+    document.documentElement.style.setProperty('--resumen-sticky-top', h + 'px');
+  }
+  function renderSummary(force = false) {
+    if (activeView !== 'summary' || !Resumen) return;
+    const key = [snapshot || '', I18n.language, resumenPeriod, resumenMetric].join('|');
+    if (!force && key === resumenCacheKey) return;
+    const model = Resumen.computeResumenModel(state, Core, {periodDays:resumenPeriod, metric:resumenMetric});
+    $('resumen-root').innerHTML = Resumen.renderResumenHTML(model, I18n, {periodDays:resumenPeriod, metric:resumenMetric});
+    resumenCacheKey = key;
+  }
   function switchView(view) {
-    if (!['home','inventory','production','purchase','cash'].includes(view)) return;
+    if (!['home','inventory','production','purchase','cash','summary'].includes(view)) return;
     activeView = view;
     document.querySelectorAll('.view').forEach(el => { el.hidden = el.id !== 'view-' + view; });
     document.querySelectorAll('.navigation [data-view]').forEach(btn => {
       if (btn.dataset.view === view || (btn.dataset.view === 'home' && ['production','purchase'].includes(view))) btn.setAttribute('aria-current','page');
       else btn.removeAttribute('aria-current');
     });
-    $('page-title').textContent = {home:f('Mi día de trabajo'),inventory:f('Mi inventario'),production:f('Registrar fabricación'),purchase:f('Registrar compra'),cash:f('Caja e historial')}[view];
+    $('page-title').textContent = {home:f('Mi día de trabajo'),inventory:f('Mi inventario'),production:f('Registrar fabricación'),purchase:f('Registrar compra'),cash:f('Caja e historial'),summary:f('Resumen')}[view];
+    if (view === 'summary') { syncStickyOffset(); renderSummary(); }
     window.scrollTo({top:0,behavior:'instant'}); $('page-title').focus({preventScroll:true});
   }
   function options() {
@@ -88,7 +103,7 @@
     $('start-guide').hidden = state.batches.some(b=>!b.cancelled);
     $('new-product-home').hidden = state.products.length>0;
   }
-  function render() { options(); renderPurchaseOptions(); renderProducts(); renderMaterials(); renderHistory(); updateProductionSource(); I18n.applyStatic(document); }
+  function render() { options(); renderPurchaseOptions(); renderProducts(); renderMaterials(); renderHistory(); updateProductionSource(); I18n.applyStatic(document); renderSummary(); }
   function newProduct(origin) {
     productReturn=origin; $('product-form').reset(); $('product-error').textContent=''; $('product-dialog').showModal(); $('product-name').focus(); markClean('product-form');
   }
@@ -374,7 +389,8 @@
   function refreshLanguage() {
     const focused=document.activeElement;
     render();
-    $('page-title').textContent={home:f('Mi día de trabajo'),inventory:f('Mi inventario'),production:f('Registrar fabricación'),purchase:f('Registrar compra'),cash:f('Caja e historial')}[activeView];
+    $('page-title').textContent={home:f('Mi día de trabajo'),inventory:f('Mi inventario'),production:f('Registrar fabricación'),purchase:f('Registrar compra'),cash:f('Caja e historial'),summary:f('Resumen')}[activeView];
+    syncStickyOffset();
     $('offline-status').textContent=t(offlineMessage);
     for (const prefix of ['purchase','production']) {
       const isEdit=editing?.kind===(prefix==='purchase'?'purchase':'batch');
@@ -521,6 +537,14 @@
   window.addEventListener('beforeunload',e=>{
     if ((activeForm() && formDirty($(activeForm()))) || ['sale-dialog','cart-dialog','product-dialog'].some(id=>$(id).open && formDirty($(id).querySelector('form')))) {e.preventDefault(); e.returnValue='';}
   });
+  $('resumen-root').addEventListener('click',event=>{
+    const btn=event.target.closest('button'); if (!btn) return;
+    if (btn.dataset.resumenPeriod) { resumenPeriod=Number(btn.dataset.resumenPeriod)===30?30:7; renderSummary(true); }
+    else if (btn.dataset.resumenMetric) { resumenMetric=btn.dataset.resumenMetric; renderSummary(true); }
+    else if (btn.dataset.resumenNav) switchView(btn.dataset.resumenNav);
+  });
+  syncStickyOffset();
+  window.addEventListener('resize',syncStickyOffset);
   if (blocked) document.querySelectorAll('form [type=submit]').forEach(b=>b.disabled=true);
   switchView(activeView);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{

@@ -17,7 +17,7 @@ function worker(){
 }
 test('precache lists existing local resources and no external font dependency',async()=>{
  const w=worker();let done;w.handlers.install({waitUntil:p=>done=p});await done;
- assert.equal(w.added.length,appFolder==='task-based'?10:9);
+ assert.equal(w.added.length,appFolder==='task-based'?11:9);
  for(const resource of w.added){assert.ok(resource.startsWith('./'));assert.ok(fs.existsSync(path.join(__dirname,'..',appFolder,resource)));}
 });
 test('activation deletes only older caches owned by this batch app scope',async()=>{
